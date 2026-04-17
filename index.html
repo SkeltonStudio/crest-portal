@@ -144,7 +144,8 @@ h2 { font-size: clamp(28px, 3.6vw, 44px); line-height: 1.1; margin-bottom: 14px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--ink-soft);
-  margin-bottom: 40px;
+  margin-bottom: 28px;
+  display: block;
   opacity: 0;
   animation: fadeUp 1s var(--ease) 0.15s forwards;
 }
@@ -290,16 +291,27 @@ h2 { font-size: clamp(28px, 3.6vw, 44px); line-height: 1.1; margin-bottom: 14px;
 /* ── Section header ───────────────────────────────────────────────────── */
 .section-head { margin-bottom: 32px; }
 
-/* ── Speckle viewer ───────────────────────────────────────────────────── */
-#model .panel { padding: 14px; }
-.speckle-stage {
+/* ── Speckle viewer + Cost Intelligence frame ────────────────────────── */
+#model .panel,
+#cost .panel { padding: 14px; }
+.speckle-stage,
+.cost-stage {
   position: relative;
   width: 100%;
-  height: 500px;
   border-radius: 14px;
   overflow: hidden;
   background: linear-gradient(180deg, #fafafc 0%, #eef0f4 100%);
 }
+.speckle-stage { height: 500px; }
+.cost-stage    { height: 800px; }
+.cost-frame {
+  width: 100%; height: 100%;
+  border: none;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.6s var(--ease);
+}
+.cost-frame.ready { opacity: 1; }
 .speckle-frame {
   position: absolute; inset: 0;
   width: 100%;
@@ -623,6 +635,7 @@ footer {
 @media (max-width: 768px) {
   section { padding: 64px 0; }
   .speckle-stage { height: 300px; }
+  .cost-stage    { height: 600px; }
   .gallery-item { width: 78vw; }
   .messages { max-height: 60vh; }
   .foot { flex-direction: column; gap: 8px; text-align: center; }
@@ -652,12 +665,6 @@ footer {
 <!-- ── Hero ──────────────────────────────────────────────────────────── -->
 <section id="hero" class="wrap">
   <div class="hero-eyebrow">Skeleton Studio · Client Portal</div>
-  <div class="hero-plate" aria-hidden="true">
-    <div class="hero-mark">
-      <span>CS</span>
-      Crest Shelf
-    </div>
-  </div>
   <h1 class="hero-title">Crest Shelf<br><em>Live Project.</em></h1>
   <p class="hero-sub">A residential build on the South African coast, with its drawings, model, and knowledge always on — and answering.</p>
   <div class="hero-meta">
@@ -690,16 +697,6 @@ footer {
       </iframe>
     </div>
   </div>
-</section>
-
-<!-- ── Visualisations gallery ────────────────────────────────────────── -->
-<section id="gallery" class="wrap">
-  <div class="section-head reveal">
-    <div class="eyebrow">Visuals</div>
-    <h2>Visualisations.</h2>
-    <p class="lede">Selected stills and motion studies from the design development.</p>
-  </div>
-  <div class="gallery-rail reveal d2" id="gallery-rail"></div>
 </section>
 
 <!-- ── Chat ──────────────────────────────────────────────────────────── -->
@@ -738,6 +735,42 @@ footer {
   </div>
 </section>
 
+<!-- ── Cost Intelligence dashboard ───────────────────────────────────── -->
+<section id="cost" class="wrap">
+  <div class="section-head reveal">
+    <div class="eyebrow">Cost Intelligence</div>
+    <h2>The numbers, live.</h2>
+    <p class="lede">Quantities, materials, and cost — drawn from the same model. Updates in step with the project.</p>
+  </div>
+  <div class="panel reveal d2">
+    <div class="cost-stage">
+      <div class="speckle-skeleton" id="cost-skeleton">
+        <div class="speckle-shimmer"></div>
+        <div class="speckle-spinner"></div>
+        <div class="speckle-status">Loading dashboard</div>
+      </div>
+      <iframe
+        id="cost-frame"
+        class="cost-frame"
+        title="Crest Cost Intelligence"
+        src="https://app.speckle.systems/workspaces/skeleton-space/dashboards/30b055d9b?dashboardToken=1c712b3426f940eb036b79a65d3b6309dee7b46c2e"
+        loading="lazy"
+        allow="fullscreen">
+      </iframe>
+    </div>
+  </div>
+</section>
+
+<!-- ── Visualisations gallery ────────────────────────────────────────── -->
+<section id="gallery" class="wrap">
+  <div class="section-head reveal">
+    <div class="eyebrow">Visuals</div>
+    <h2>Visualisations.</h2>
+    <p class="lede">Selected stills and motion studies from the design development.</p>
+  </div>
+  <div class="gallery-rail reveal d2" id="gallery-rail"></div>
+</section>
+
 <!-- ── Footer ────────────────────────────────────────────────────────── -->
 <footer class="wrap">
   <div class="foot">
@@ -754,10 +787,10 @@ footer {
 <script>
 const RENDER_URL = 'https://crest-api-2tkp.onrender.com';
 
-// ── Speckle iframe load — cross-fade skeleton out ─────────────────────
-(() => {
-  const f = document.getElementById('speckle-frame');
-  const s = document.getElementById('speckle-skeleton');
+// ── Speckle iframes — cross-fade skeleton out on load ─────────────────
+function attachSpeckleLoader(frameId, skeletonId, buffer) {
+  const f = document.getElementById(frameId);
+  const s = document.getElementById(skeletonId);
   if (!f || !s) return;
   let done = false;
   const reveal = () => {
@@ -767,12 +800,11 @@ const RENDER_URL = 'https://crest-api-2tkp.onrender.com';
     s.classList.add('gone');
     setTimeout(() => s.remove(), 700);
   };
-  // iframe.load fires when the Speckle page has loaded (UI), the WebGL
-  // model takes longer — give it a buffer for the first paint.
-  f.addEventListener('load', () => setTimeout(reveal, 900));
-  // hard cap so the skeleton never sticks if Speckle is slow / errors
-  setTimeout(reveal, 9000);
-})();
+  f.addEventListener('load', () => setTimeout(reveal, buffer));
+  setTimeout(reveal, 9000); // hard cap
+}
+attachSpeckleLoader('speckle-frame', 'speckle-skeleton', 900);
+attachSpeckleLoader('cost-frame',    'cost-skeleton',    300);
 
 // Reveal on scroll
 const io = new IntersectionObserver((entries) => {
