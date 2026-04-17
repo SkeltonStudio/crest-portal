@@ -292,13 +292,62 @@ h2 { font-size: clamp(28px, 3.6vw, 44px); line-height: 1.1; margin-bottom: 14px;
 
 /* ── Speckle viewer ───────────────────────────────────────────────────── */
 #model .panel { padding: 14px; }
-.speckle-frame {
+.speckle-stage {
+  position: relative;
   width: 100%;
   height: 500px;
-  border: none;
   border-radius: 14px;
+  overflow: hidden;
+  background: linear-gradient(180deg, #fafafc 0%, #eef0f4 100%);
+}
+.speckle-frame {
+  position: absolute; inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
   display: block;
-  background: #0e0e10;
+  opacity: 0;
+  transition: opacity 0.6s var(--ease);
+}
+.speckle-frame.ready { opacity: 1; }
+.speckle-skeleton {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  pointer-events: none;
+  transition: opacity 0.6s var(--ease);
+}
+.speckle-skeleton.gone { opacity: 0; }
+.speckle-shimmer {
+  width: 100%; height: 100%;
+  position: absolute; inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,0.6) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: shimmer 2.4s linear infinite;
+  opacity: 0.6;
+}
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.speckle-spinner {
+  position: relative;
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  border: 2px solid rgba(0,0,0,0.08);
+  border-top-color: var(--ink-2);
+  animation: spin 0.9s linear infinite;
+  z-index: 1;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.speckle-status {
+  position: relative; z-index: 1;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
 }
 
 /* ── Gallery ──────────────────────────────────────────────────────────── */
@@ -573,7 +622,7 @@ footer {
 /* ── Responsive ──────────────────────────────────────────────────────── */
 @media (max-width: 768px) {
   section { padding: 64px 0; }
-  .speckle-frame { height: 300px; }
+  .speckle-stage { height: 300px; }
   .gallery-item { width: 78vw; }
   .messages { max-height: 60vh; }
   .foot { flex-direction: column; gap: 8px; text-align: center; }
@@ -625,13 +674,21 @@ footer {
     <p class="lede">Orbit, zoom, inspect. Streamed direct from Speckle, in step with the project file.</p>
   </div>
   <div class="panel reveal d2">
-    <iframe
-      class="speckle-frame"
-      title="Speckle"
-      src="https://app.speckle.systems/projects/7a55dbf1d0/models/7d3d3ecf00?embedToken=e39bc046b1601426d5ea5cd2b21434b9880d0ac317#embed=%7B%22isEnabled%22%3Atrue%7D"
-      frameborder="0"
-      allow="fullscreen">
-    </iframe>
+    <div class="speckle-stage">
+      <div class="speckle-skeleton" id="speckle-skeleton">
+        <div class="speckle-shimmer"></div>
+        <div class="speckle-spinner"></div>
+        <div class="speckle-status">Loading model</div>
+      </div>
+      <iframe
+        id="speckle-frame"
+        class="speckle-frame"
+        title="Crest Shelf — Speckle Model"
+        src="https://app.speckle.systems/projects/7a55dbf1d0/models/7d3d3ecf00?embedToken=e39bc046b1601426d5ea5cd2b21434b9880d0ac317#embed=%7B%22isEnabled%22%3Atrue%2C%22hideControls%22%3Atrue%2C%22hideSelectionInfo%22%3Atrue%2C%22noScroll%22%3Atrue%7D"
+        loading="lazy"
+        allow="fullscreen">
+      </iframe>
+    </div>
   </div>
 </section>
 
@@ -696,6 +753,26 @@ footer {
 
 <script>
 const RENDER_URL = 'https://crest-api-2tkp.onrender.com';
+
+// ── Speckle iframe load — cross-fade skeleton out ─────────────────────
+(() => {
+  const f = document.getElementById('speckle-frame');
+  const s = document.getElementById('speckle-skeleton');
+  if (!f || !s) return;
+  let done = false;
+  const reveal = () => {
+    if (done) return;
+    done = true;
+    f.classList.add('ready');
+    s.classList.add('gone');
+    setTimeout(() => s.remove(), 700);
+  };
+  // iframe.load fires when the Speckle page has loaded (UI), the WebGL
+  // model takes longer — give it a buffer for the first paint.
+  f.addEventListener('load', () => setTimeout(reveal, 900));
+  // hard cap so the skeleton never sticks if Speckle is slow / errors
+  setTimeout(reveal, 9000);
+})();
 
 // Reveal on scroll
 const io = new IntersectionObserver((entries) => {
